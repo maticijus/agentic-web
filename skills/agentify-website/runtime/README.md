@@ -81,6 +81,9 @@ Edited files. Each one has a line near its top saying that it was changed:
   `localhost:8081/marrow_point_harbor_tours`, not only its host. Before the first call it
   names the partner from `link_labels`, as the consent card does. The Enter that confirms
   Japanese, Chinese or Korean input does not send the message (`enter-key.js`).
+- `ui.js` helps keyboard users reach the agents and keep their place. Each card under
+  "Agents working for you" is a button whose text includes the agent's state. A chat form
+  or choice card takes focus before it disables its controls.
 - `action-transport.js` opens the confirmation dialog with focus on its heading, so a
   stray Enter cannot confirm an action. Closing the dialog puts focus back where it was.
   It lets the chat ask before a partner's window opens (`setActionWindowPrompt`). An

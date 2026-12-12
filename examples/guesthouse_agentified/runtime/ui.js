@@ -156,10 +156,12 @@ const BASE_CSS = PRESENTATION_CSS + `
 .ns-status .ns-spin{width:12px;height:12px;border:2px solid var(--ns-primary,#2563eb);border-top-color:transparent;border-radius:50%;animation:ns-spin .8s linear infinite;display:none}
 .ns-status.busy .ns-spin{display:inline-block}
 @keyframes ns-spin{to{transform:rotate(360deg)}}
-.ns-anode{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--ns-border,#e6e6e6);border-radius:10px;background:#fff;cursor:pointer;transition:all .15s}
-.ns-anode:hover{border-color:var(--ns-primary,#2563eb)}
+#ns-anodes{display:grid;grid-template-columns:minmax(0,1fr)}
+.ns-anode{position:relative;display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--ns-border,#e6e6e6);border-radius:10px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:all .15s}
+.ns-anode:hover{border-color:var(--ns-primary,#2563eb);background:#fff}
 .ns-anode .ns-aicon{font-size:18px;line-height:1}
 .ns-anode .ns-ameta{flex:1;min-width:0}
+.ns-anode .ns-ameta>span{display:block}
 .ns-anode .ns-aname{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ns-anode .ns-arole{font-size:11px;color:var(--ns-muted,#999)}
 .ns-anode .ns-aaddr{font-size:11px;color:var(--ns-muted,#999);overflow-wrap:anywhere}
@@ -231,6 +233,7 @@ fieldset.ns-w-row{min-width:0;margin:0;padding:0;border:0}
 .ns-llmbadge.real{background:#dcfce7;color:#166534;border:1px solid #16a34a}
 .ns-llmbadge.pending{background:#e0f2fe;color:#075985;border:1px solid #38bdf8}
 .ns-llmbadge.error{background:#fee2e2;color:#991b1b;border:1px solid #ef4444}
+.ns-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ns-chat{display:flex;flex-direction:column;border:1px solid var(--ns-border,#e2e2e2);border-radius:10px;overflow:hidden;min-height:0}
 .ns-msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .ns-msg{max-width:85%;padding:8px 12px;border-radius:var(--ns-radius,12px);white-space:pre-wrap;line-height:1.4}
@@ -848,20 +851,26 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   };
 
   function renderANodes() {
-    anodesEl.replaceChildren();
+    let index = 0;
     for (const [host, meta] of nodeMeta) {
       const st = nodeStatus.get(host) || "idle";
-      const el = document.createElement("div");
+      // Cards are updated in place and never removed, so a focused card keeps focus.
+      let el = anodesEl.children[index++];
+      if (!el) {
+        el = document.createElement("button");
+        el.type = "button";
+        el.addEventListener("click", () => openInspector(host));
+        anodesEl.appendChild(el);
+      }
       el.className = "ns-anode " + st;
       // A break after each "/" and "_" lets a long address wrap between its words.
       const address = meta.address
-        ? `<div class="ns-aaddr">${escapeHtml(meta.address).replace(/[/_]/g, "$&<wbr>")}</div>`
+        ? `<span class="ns-aaddr">${escapeHtml(meta.address).replace(/[/_]/g, "$&<wbr>")}</span>`
         : "";
-      el.innerHTML = trustedHtml(`<span class="ns-aicon">${escapeHtml(meta.icon)}</span>` +
-        `<div class="ns-ameta"><div class="ns-aname">${escapeHtml(meta.label)}</div><div class="ns-arole">${escapeHtml(meta.role)}</div>${address}</div>` +
-        `<span class="ns-adot" title="${escapeHtml(st)}"></span>`);
-      el.addEventListener("click", () => openInspector(host));
-      anodesEl.appendChild(el);
+      el.innerHTML = trustedHtml(`<span class="ns-aicon" aria-hidden="true">${escapeHtml(meta.icon)}</span>` +
+        `<span class="ns-ameta"><span class="ns-aname">${escapeHtml(meta.label)}</span> <span class="ns-arole">${escapeHtml(meta.role)}</span> ${address}</span>` +
+        `<span class="ns-sr"> Status: ${escapeHtml(st)}</span>` +
+        `<span class="ns-adot" aria-hidden="true" title="${escapeHtml(st)}"></span>`);
     }
   }
   renderANodes();
@@ -1593,6 +1602,11 @@ function tolerantParse(s) {
   return null;
 }
 function lockWidget(card, locked = true) {
+  // A disabled control drops focus to the page body, so the card takes focus first.
+  if (locked && card.contains(document.activeElement)) {
+    card.tabIndex = -1;
+    card.focus({ preventScroll: true });
+  }
   card.querySelectorAll("button,input,select,textarea").forEach((el) => (el.disabled = locked));
   card.classList.toggle("done", locked);
 }
@@ -1677,6 +1691,8 @@ function renderWidget(container, spec, onSubmit, turnId) {
   const kind = spec.kind || (spec.schema ? "form" : "info");
   const card = document.createElement("div");
   card.className = "ns-widget";
+  card.setAttribute("role", "group");
+  if (spec.title) card.setAttribute("aria-label", spec.title);
   card.dataset.componentId = spec.id || "welcome";
   const submit = async (text, data) => {
     lockWidget(card);
