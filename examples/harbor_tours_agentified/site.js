@@ -151,8 +151,8 @@ export class AssistantMount {
    *   allows the call when this returns nothing.
    */
   static async consent(info) {
-    // defaultConsent() adds the card at once. The card has no role, and the stylesheet
-    // hides the status line while it waits, so name the card and focus its title.
+    // defaultConsent() adds the card at once. The stylesheet hides the status line while
+    // it waits, so name the card and focus its title.
     const answer = AssistantMount.defaultConsent(info);
     AssistantMount.focusConsentCard();
     const decision = await answer;
