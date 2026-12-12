@@ -231,6 +231,7 @@ fieldset.ns-w-row{min-width:0;margin:0;padding:0;border:0}
 .ns-llmbadge.real{background:#dcfce7;color:#166534;border:1px solid #16a34a}
 .ns-llmbadge.pending{background:#e0f2fe;color:#075985;border:1px solid #38bdf8}
 .ns-llmbadge.error{background:#fee2e2;color:#991b1b;border:1px solid #ef4444}
+.ns-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ns-chat{display:flex;flex-direction:column;border:1px solid var(--ns-border,#e2e2e2);border-radius:10px;overflow:hidden;min-height:0}
 .ns-msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .ns-msg{max-width:85%;padding:8px 12px;border-radius:var(--ns-radius,12px);white-space:pre-wrap;line-height:1.4}
@@ -434,9 +435,10 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     </div>`;
   const chatHtml = `
     <div class="ns-chat">
-      <div class="ns-msgs" id="ns-msgs">
+      <div class="ns-msgs" id="ns-msgs" role="log">
         <div class="ns-msg bot">${escapeHtml(title)}\n\n${escapeHtml(needsByok ? setupMessage : "Ask me anything to see the web of agents in action.")}</div>
       </div>
+      <div class="ns-sr" id="ns-turn-live" role="status"></div>
       ${settingsSlot ? "" : settingsHtml}
       <div class="ns-inputbar" data-turn-active="false">
         <input id="ns-input" class="ns-input" placeholder="Type a request…" />
@@ -590,14 +592,15 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   // --- transient turn status + generative UI (CRUSE widgets) -----------------
   let currentBot = null;
   let turnStatus = null;
+  // Screen readers miss a live region that arrives with its text, so this one stays in
+  // the page and only its text changes. The visible line in the chat is hidden from them.
+  const turnLive = root.querySelector("#ns-turn-live");
   const turnStatusController = createTurnStatusController({
     show(text, event) {
       if (!turnStatus) {
         turnStatus = document.createElement("div");
         turnStatus.className = "ns-msg bot ns-turn-status";
-        turnStatus.setAttribute("role", "status");
-        turnStatus.setAttribute("aria-live", "polite");
-        turnStatus.setAttribute("aria-atomic", "true");
+        turnStatus.setAttribute("aria-hidden", "true");
         const spinner = document.createElement("span");
         spinner.className = "ns-turn-status-spinner";
         spinner.setAttribute("aria-hidden", "true");
@@ -608,11 +611,17 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       }
       turnStatus.dataset.statusType = event.type;
       turnStatus.querySelector(".ns-turn-status-text").textContent = text;
+      // The line stays empty while a consent or window card waits. Its text can say that a
+      // partner is being contacted or a tool is running, and the template hides the
+      // visible line then.
+      const waiting = !!msgs.querySelector(".ns-consent-actions");
+      if (!waiting && turnLive.textContent !== text) turnLive.textContent = text;
       msgs.scrollTop = msgs.scrollHeight;
     },
     hide() {
       turnStatus?.remove();
       turnStatus = null;
+      turnLive.textContent = "";
     },
   });
   let validateConfiguredModel = async () => true;
@@ -647,7 +656,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         bubble.textContent = receipts.map(r => `${r.action}: ${r.result?.businessOutcome === "unverified" ? "response received; business outcome unverified" : r.status}\n${JSON.stringify(r.result ?? r.error ?? "", null, 2)}`).join("\n\n");
         // Receipts are already in history; the next chat turn can interpret them.
         return true;
-      } catch (error) { addBubble(msgs, "bot", error.message); return false; }
+      } catch (error) { addBubble(msgs, "bot", error.message, "alert"); return false; }
       finally { actionSubmissionBusy = false; newChatBtn.disabled = false; input.disabled = false; sendBtn.disabled = false; }
     }
     text = (text || "").trim();
@@ -679,7 +688,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
     } catch (err) {
       turnStatusController.clear();
-      addBubble(msgs, "bot", "⚠️ " + err.message);
+      addBubble(msgs, "bot", "⚠️ " + err.message, "alert");
     } finally {
       turnStatusController.clear();
       if (activeTurnStream === stream) activeTurnStream = null;
@@ -982,6 +991,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         `<button data-d="decline" class="ghost">Decline</button>` +
       `</div>`);
     msgs.appendChild(el);
+    turnLive.textContent = "";
     msgs.scrollTop = msgs.scrollHeight;
     el.querySelectorAll("button").forEach((b) =>
       b.addEventListener("click", () => {
@@ -1013,6 +1023,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
         `<button data-d="cancel" class="ghost">Cancel</button>` +
       `</div>`);
     msgs.appendChild(el);
+    turnLive.textContent = "";
     msgs.scrollTop = msgs.scrollHeight;
     const finish = (text) => {
       const done = document.createElement("div");
@@ -1336,7 +1347,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       setProfileHint(message, "warn");
       root.querySelector(".ns-settings").open = true;
       (key ? root.querySelector("#ns-apply") : keyEl).focus();
-      addBubble(msgs, "bot", `⚠️ ${message}`);
+      addBubble(msgs, "bot", `⚠️ ${message}`, "alert");
       return false;
     }
     if (lacksModel(requireActiveKey, router, key, model)) {
@@ -1349,7 +1360,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       root.querySelector(".ns-settings").open = true;
       if (unapplied) root.querySelector("#ns-apply").focus();
       else focusModelField();
-      addBubble(msgs, "bot", `⚠️ ${message}`);
+      addBubble(msgs, "bot", `⚠️ ${message}`, "alert");
       return false;
     }
     if (!model) return true;
@@ -1474,7 +1485,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   if (connect) {
     const connected = connect.status === "connected";
     setProfileHint(connect.message, connected ? "" : "warn");
-    addBubble(msgs, "bot", connected ? connect.message : `⚠️ ${connect.message}`);
+    addBubble(msgs, "bot", connected ? connect.message : `⚠️ ${connect.message}`, connected ? "" : "alert");
     if (!connected) root.querySelector(".ns-settings").open = true;
   }
 
@@ -1522,9 +1533,10 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
   }
 }
 
-function addBubble(msgs, cls, text) {
+function addBubble(msgs, cls, text, role) {
   const el = document.createElement("div");
   el.className = `ns-msg ${cls}`;
+  if (role) el.setAttribute("role", role);
   el.textContent = text;
   msgs.appendChild(el);
   msgs.scrollTop = msgs.scrollHeight;

@@ -81,6 +81,10 @@ Edited files. Each one has a line near its top saying that it was changed:
   `localhost:8081/marrow_point_harbor_tours`, not only its host. Before the first call it
   names the partner from `link_labels`, as the consent card does. The Enter that confirms
   Japanese, Chinese or Korean input does not send the message (`enter-key.js`).
+- `ui.js` helps screen reader users follow the chat. The message list is a `log`, an error
+  message is an `alert`, and one hidden `status` line that stays in the page carries the
+  progress text of a turn. While the consent card for a partner call or the card for a
+  partner's window waits, the status line is empty.
 - `action-transport.js` opens the confirmation dialog with focus on its heading, so a
   stray Enter cannot confirm an action. Closing the dialog puts focus back where it was.
   It lets the chat ask before a partner's window opens (`setActionWindowPrompt`). An
